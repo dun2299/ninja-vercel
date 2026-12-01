@@ -1,29 +1,45 @@
-// Vercel Serverless Function: chuyển tiếp /api/proxy/* -> https://naruto.id.vn/*
-const TARGET = 'https://naruto.id.vn';
+// Vercel Serverless Function: /api/proxy/<path>  ->  https://TARGET/<path>
+const TARGET = 'naruto.id.vn';   // <-- host API của game
 
-module.exports = async (req, res) => {
-  const path = req.url.replace(/^\/api\/proxy/, '') || '/';
-  const headers = {
-    'Content-Type': 'application/json',
-    'Accept': '*/*',
-    'Origin': TARGET,
-    'Referer': TARGET + '/game/',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
-  };
-  for (const h of ['x-api-key', 'x-client-version', 'x-session-token'])
-    if (req.headers[h]) headers[h] = req.headers[h];
+// Header thêm vào request gửi lên game (bỏ comment nếu server kiểm tra Origin/User-Agent).
+const EXTRA_HEADERS = {
+  // 'Origin': 'https://naruto.id.vn',
+  // 'Referer': 'https://naruto.id.vn/game/',
+  // 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+};
 
-  const hasBody = !['GET', 'HEAD'].includes(req.method);
-  const body = hasBody
-    ? (typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}))
-    : undefined;
+// Giữ nguyên body gốc (không để Vercel tự parse JSON)
+module.exports.config = { api: { bodyParser: false } };
+
+const SKIP = /^(host|origin|referer|connection|content-length|accept-encoding|transfer-encoding|x-forwarded-.*|x-vercel-.*|x-real-ip|forwarded)$/i;
+
+module.exports = async function handler(req, res) {
+  const upstreamPath = req.url.replace(/^\/api\/proxy/, '') || '/';
+
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (!SKIP.test(k)) headers[k] = v;
+  }
+  Object.assign(headers, EXTRA_HEADERS);
+
+  let body;
+  if (!['GET', 'HEAD'].includes(req.method)) {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    body = Buffer.concat(chunks);
+  }
 
   try {
-    const r = await fetch(TARGET + path, { method: req.method, headers, body });
-    res.status(r.status);
+    const r = await fetch('https://' + TARGET + upstreamPath, { method: req.method, headers, body });
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.statusCode = r.status;
     res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json');
-    res.send(await r.text());
+    res.end(buf);
   } catch (e) {
-    res.status(502).send('proxy error: ' + e.message);
+    res.statusCode = 502;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('502 Bad Gateway: ' + e.message);
   }
 };
+// config phải gắn sau khi gán module.exports
+module.exports.config = { api: { bodyParser: false } };
