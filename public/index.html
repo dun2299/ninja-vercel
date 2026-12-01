@@ -38,7 +38,6 @@ details summary{cursor:pointer;font-weight:600}
 <details class="card" id="cfg" open>
   <summary>Cấu hình chung</summary>
   <div class="grid">
-    <div><label>Base URL (proxy)</label><input id="base"></div>
     <div><label>X-Api-Key</label><input id="key"></div>
     <div><label>X-Client-Version</label><input id="ver"></div>
   </div>
@@ -57,7 +56,7 @@ details summary{cursor:pointer;font-weight:600}
     <div style="width:90px"><label style="margin-top:0">Lặp (lần)</label><input id="rep" type="number" min="1" value="1"></div>
     <div style="width:110px"><label style="margin-top:0">Delay (ms)</label><input id="dly" type="number" min="0" value="500"></div>
   </div>
-  <div class="hint" style="margin-top:6px">Gọi trực tiếp từ trình duyệt nên server phải cho phép CORS.</div>
+  <div class="hint" style="margin-top:6px">Request đi qua proxy cùng origin nên không bị CORS.</div>
 </div>
 
 <div class="card" id="res" hidden>
@@ -69,6 +68,9 @@ details summary{cursor:pointer;font-weight:600}
 </main>
 
 <script>
+// ĐỔI Ở ĐÂY: '/api/proxy' khi deploy Vercel (đã có function proxy đi kèm).
+// Đường dẫn API thật (vd /api/api/session/login) được nối ngay sau BASE.
+const BASE='/api/proxy';
 const $=id=>document.getElementById(id);
 const EP=[
  {id:'login',name:'Login',path:'/api/api/session/login',auth:false,f:[
@@ -86,7 +88,7 @@ const EP=[
  {id:'sql',name:'SQL row',path:'/api1/api/sql/row',auth:true,f:[
   {k:'sql',t:'area',v:'EXECUTE dbo.P2StoneUpgradeInfo @Gem = 3, @UserId = 0'}]}
 ];
-let cur=0,S={base:'/api/proxy',key:'ninja-local-dev-9f83ac21',ver:'26.11.26',tok:'',vals:{},paths:{}},stop=false;
+let cur=0,S={key:'ninja-local-dev-9f83ac21',ver:'26.11.26',tok:'',vals:{},paths:{}},stop=false;
 
 try{const s=JSON.parse(localStorage.getItem('ninjaui')||'null');if(s)S=Object.assign(S,s)}catch(e){}
 function save(){try{const c=JSON.parse(JSON.stringify(S));
@@ -141,7 +143,7 @@ $('rawc').onchange=()=>{
     $('raw').value=JSON.stringify(o,null,2);
   }
 };
-[['base','base'],['key','key'],['ver','ver'],['tok','tok']].forEach(([id,k])=>{
+[['key','key'],['ver','ver'],['tok','tok']].forEach(([id,k])=>{
   $(id).value=S[k];$(id).oninput=()=>{S[k]=$(id).value.trim();save()};
 });
 
@@ -157,7 +159,7 @@ function findTok(o){
 async function call(ep){
   const h={'Content-Type':'application/json','X-Api-Key':S.key,'X-Client-Version':S.ver};
   if(ep.auth&&S.tok)h['X-Session-Token']=S.tok;
-  const url=S.base.replace(/\/$/,'')+(S.paths[ep.id]||ep.path);
+  const url=BASE.replace(/\/$/,'')+(S.paths[ep.id]||ep.path);
   const t0=performance.now();
   try{
     const r=await fetch(url,{method:'POST',headers:h,body:body(ep)});
